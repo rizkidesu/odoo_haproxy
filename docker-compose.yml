@@ -14,6 +14,7 @@ services:
   etcd:
     image: quay.io/coreos/etcd:v3.5.17
     restart: unless-stopped
+    mem_limit: 128m
     networks:
       - odoo_ha_net
     command:
@@ -33,6 +34,7 @@ services:
   pg-node-1:
     image: ghcr.io/zalando/spilo-17:4.0-p2
     restart: unless-stopped
+    mem_limit: 1g
     networks:
       - odoo_ha_net
     depends_on:
@@ -59,6 +61,7 @@ services:
   pg-node-2:
     image: ghcr.io/zalando/spilo-17:4.0-p2
     restart: unless-stopped
+    mem_limit: 1g
     networks:
       - odoo_ha_net
     depends_on:
@@ -85,6 +88,7 @@ services:
   haproxy:
     image: haproxy:3.0-alpine
     restart: unless-stopped
+    mem_limit: 128m
     networks:
       - odoo_ha_net
     depends_on:
@@ -104,6 +108,7 @@ services:
   pgbouncer:
     image: edoburu/pgbouncer:v1.23.1-p0
     restart: unless-stopped
+    mem_limit: 64m
     networks:
       - odoo_ha_net
     depends_on:
@@ -118,7 +123,7 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       POOL_MODE: session
       MAX_CLIENT_CONN: 200
-      DEFAULT_POOL_SIZE: 30
+      DEFAULT_POOL_SIZE: 20
       AUTH_TYPE: scram-sha-256
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h localhost -p 5432 -U ${ODOO_DB_USER:-odoo}"]
@@ -129,6 +134,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    mem_limit: 192m
     networks:
       - odoo_ha_net
     command:
@@ -151,6 +157,7 @@ services:
 
   odoo-web-1:
     <<: *odoo-build
+    mem_limit: 1536m
     depends_on:
       pgbouncer:
         condition: service_healthy
@@ -165,13 +172,14 @@ services:
       - ./config/odoo-web.conf:/etc/odoo/odoo.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8069/web/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
+      interval: 15s
+      timeout: 10s
+      retries: 4
+      start_period: 60s
 
   odoo-web-2:
     <<: *odoo-build
+    mem_limit: 1536m
     depends_on:
       pgbouncer:
         condition: service_healthy
@@ -186,13 +194,14 @@ services:
       - ./config/odoo-web.conf:/etc/odoo/odoo.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8069/web/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
+      interval: 15s
+      timeout: 10s
+      retries: 4
+      start_period: 60s
 
   odoo-cron:
     <<: *odoo-build
+    mem_limit: 768m
     depends_on:
       haproxy:
         condition: service_healthy
