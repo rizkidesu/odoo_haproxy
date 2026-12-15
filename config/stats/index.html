@@ -67,8 +67,8 @@
 
         <article class="summary-card" id="card-pg">
           <div class="card-info">
-            <span class="card-label">PostgreSQL Primary (:5000)</span>
-            <span class="card-detail" id="card-pg-detail">Menunggu pg_primary</span>
+            <span class="card-label">Database &amp; Pooler (:5432)</span>
+            <span class="card-detail" id="card-pg-detail">Menunggu db_infra</span>
           </div>
           <div class="card-right">
             <span class="card-metric" id="card-pg-metric">-</span>
@@ -124,7 +124,7 @@
   </main>
 
   <footer class="statusbar">
-    <p>Sumber: <code>/stats;csv</code> HAProxy 3.0 · Pada <code>pg_primary</code>, kode HTTP 503 menandakan node standby Patroni (bukan Primary aktif).</p>
+    <p>Sumber: <code>/stats;csv</code> HAProxy 3.0 · Paket 6 Container Produksi 1-Server (HAProxy, 2x Odoo Web, Odoo Cron, PgBouncer, PostgreSQL 17).</p>
   </footer>
 
   <script src="/stats/app.js" defer></script>

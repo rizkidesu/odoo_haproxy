@@ -11,76 +11,65 @@ x-odoo-build: &odoo-build
     - odoo_ha_net
 
 services:
-  etcd:
-    image: quay.io/coreos/etcd:v3.5.17
+  postgres:
+    image: postgres:17-alpine
     restart: unless-stopped
-    mem_limit: 128m
+    stop_grace_period: 60s
+    mem_limit: 1536m
+    shm_size: 256m
     networks:
       - odoo_ha_net
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+      ODOO_DB_USER: ${ODOO_DB_USER:-odoo}
     command:
-      - /usr/local/bin/etcd
-      - --name=etcd1
-      - --data-dir=/etcd-data
-      - --listen-client-urls=http://0.0.0.0:2379
-      - --advertise-client-urls=http://etcd:2379
+      - postgres
+      - -c
+      - max_connections=150
+      - -c
+      - shared_buffers=384MB
+      - -c
+      - effective_cache_size=1024MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - shared_preload_libraries=pg_stat_statements
     volumes:
-      - ./volumes/etcd_data:/etcd-data
+      - ./volumes/pg_data:/var/lib/postgresql/data
+      - ./config/pg-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD", "/usr/local/bin/etcdctl", "endpoint", "health", "--endpoints=http://127.0.0.1:2379"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U ${ODOO_DB_USER:-odoo} -d postgres"]
+      interval: 5s
       timeout: 5s
       retries: 5
+      start_period: 15s
 
-  pg-node-1:
-    image: ghcr.io/zalando/spilo-17:4.0-p2
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.23.1-p0
     restart: unless-stopped
-    mem_limit: 1g
+    mem_limit: 64m
     networks:
       - odoo_ha_net
     depends_on:
-      etcd:
+      postgres:
         condition: service_healthy
     environment:
-      SCOPE: ${PATRONI_SCOPE:-odoo-pg17-ha}
-      ETCD3_HOSTS: etcd:2379
-      PATRONI_NAME: pg-node-1
-      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-node-1:8008
-      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-node-1:5432
-      PGUSER_SUPERUSER: ${POSTGRES_USER:-postgres}
-      PGPASSWORD_SUPERUSER: ${POSTGRES_PASSWORD}
-      PGUSER_STANDBY: ${REPLICATION_USER:-replicator}
-      PGPASSWORD_STANDBY: ${REPLICATION_PASSWORD}
-    volumes:
-      - ./volumes/pg_node1_data:/home/postgres/pgdata
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${ODOO_DB_USER:-odoo}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      POOL_MODE: session
+      MAX_CLIENT_CONN: 300
+      DEFAULT_POOL_SIZE: 30
+      AUTH_TYPE: scram-sha-256
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8008/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  pg-node-2:
-    image: ghcr.io/zalando/spilo-17:4.0-p2
-    restart: unless-stopped
-    mem_limit: 1g
-    networks:
-      - odoo_ha_net
-    depends_on:
-      etcd:
-        condition: service_healthy
-    environment:
-      SCOPE: ${PATRONI_SCOPE:-odoo-pg17-ha}
-      ETCD3_HOSTS: etcd:2379
-      PATRONI_NAME: pg-node-2
-      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-node-2:8008
-      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-node-2:5432
-      PGUSER_SUPERUSER: ${POSTGRES_USER:-postgres}
-      PGPASSWORD_SUPERUSER: ${POSTGRES_PASSWORD}
-      PGUSER_STANDBY: ${REPLICATION_USER:-replicator}
-      PGPASSWORD_STANDBY: ${REPLICATION_PASSWORD}
-    volumes:
-      - ./volumes/pg_node2_data:/home/postgres/pgdata
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8008/health || exit 1"]
+      test: ["CMD-SHELL", "pg_isready -h localhost -p 5432 -U ${ODOO_DB_USER:-odoo}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -93,7 +82,9 @@ services:
     networks:
       - odoo_ha_net
     depends_on:
-      pg-node-1:
+      postgres:
+        condition: service_healthy
+      pgbouncer:
         condition: service_healthy
     ports:
       - "${HTTP_PORT:-18080}:80"
@@ -102,60 +93,10 @@ services:
       - ./config/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
       - ./config/stats:/usr/local/etc/haproxy/stats:ro
     healthcheck:
-      test: ["CMD-SHELL", "nc -z 127.0.0.1 7000 && nc -z 127.0.0.1 5000"]
-      interval: 15s
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 7000 && nc -z 127.0.0.1 80"]
+      interval: 10s
       timeout: 5s
       retries: 3
-
-  pgbouncer:
-    image: edoburu/pgbouncer:v1.23.1-p0
-    restart: unless-stopped
-    mem_limit: 64m
-    networks:
-      - odoo_ha_net
-    depends_on:
-      haproxy:
-        condition: service_healthy
-      pg-node-1:
-        condition: service_healthy
-    environment:
-      DB_HOST: haproxy
-      DB_PORT: 5000
-      DB_USER: ${ODOO_DB_USER:-odoo}
-      DB_PASSWORD: ${POSTGRES_PASSWORD}
-      POOL_MODE: session
-      MAX_CLIENT_CONN: 200
-      DEFAULT_POOL_SIZE: 20
-      AUTH_TYPE: scram-sha-256
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h localhost -p 5432 -U ${ODOO_DB_USER:-odoo}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    mem_limit: 192m
-    networks:
-      - odoo_ha_net
-    command:
-      - redis-server
-      - --appendonly
-      - "yes"
-      - --requirepass
-      - ${REDIS_PASSWORD}
-      - --maxmemory
-      - 128mb
-      - --maxmemory-policy
-      - allkeys-lru
-    volumes:
-      - ./volumes/redis_data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD} ping | grep -q PONG"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
 
   odoo-web-1:
     <<: *odoo-build
@@ -205,13 +146,11 @@ services:
     <<: *odoo-build
     mem_limit: 768m
     depends_on:
-      haproxy:
-        condition: service_healthy
-      pg-node-1:
+      postgres:
         condition: service_healthy
     environment:
-      HOST: haproxy
-      PORT: 5000
+      HOST: postgres
+      PORT: 5432
       USER: ${ODOO_DB_USER:-odoo}
       PASSWORD: ${POSTGRES_PASSWORD}
     volumes:

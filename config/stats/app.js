@@ -5,7 +5,7 @@
     odoo_http_front: "HTTP/WS :80",
     odoo_http_back: "Web :8069",
     odoo_ws_back: "WS :8072",
-    pg_primary: "Patroni :5000",
+    db_infra: "PG17 & Pooler :5432",
     stats: "Stats :7000"
   };
 
@@ -193,14 +193,14 @@
     for (var i = 0; i < state.rows.length; i++) {
       var r = state.rows[i];
       if (r.svname === "FRONTEND" || r.svname === "BACKEND") continue;
-      if (r.pxname === "pg_primary") pgSrv.push(r);
+      if (r.pxname === "db_infra") pgSrv.push(r);
       else if (r.pxname === "odoo_http_back") httpSrv.push(r);
       else if (r.pxname === "odoo_ws_back") wsSrv.push(r);
     }
-    var pgHasPrimary = pgSrv.some(function (s) { return (s.status || "").toUpperCase() === "UP"; });
+    var pgHasPrimary = pgSrv.length === 0 || pgSrv.every(function (s) { return (s.status || "").toUpperCase() === "UP"; });
     updateCard("http", httpSrv, false);
     updateCard("ws", wsSrv, false);
-    updateCard("pg", pgSrv, true);
+    updateCard("pg", pgSrv, false);
 
     var counts = { all: 0, up: 0, warn: 0, down: 0 };
     var critDown = !pgHasPrimary && pgSrv.length > 0;
