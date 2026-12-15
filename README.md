@@ -43,14 +43,70 @@ Arsitektur ringan dan kencang untuk **1 Server Produksi Rumah Sakit (SIMRS Odoo 
    # Output: {"status": "pass"}
    ```
 
-## 3. Integrasi Nginx Proxy Manager (Opsional)
+## 3. Integrasi Nginx Proxy Manager (NPM) & Webservice SIMRS
 
-Arahkan **Nginx Proxy Manager (NPM)** ke **HAProxy** (bukan langsung ke `odoo-web-1`/`odoo-web-2`):
-- **Forward Hostname / IP**: `<IP_HOST>` (atau `haproxy` jika NPM berada di network Docker `odoo_ha_net`)
-- **Forward Port**: `18080` (atau `80` jika lewat network Docker)
+Seluruh trafik pengguna web maupun **Webservice SIMRS** (BPJS Antrean Online/Mobile JKN `/cdn_simrs_jkn/*`, Kiosk/Tiketting, dan REST API `/cdn_apis/*`) diarahkan satu pintu melalui **HAProxy** (bukan langsung ke `odoo-web-1` atau `odoo-web-2`) agar otomatis mendapatkan *Load Balancing* dan *Zero-Downtime*.
+
+### 3.1 Setelan Proxy Host di Nginx Proxy Manager
+
+**Tab `Details`:**
+- **Domain Names**: `simrs.rumahsakit.co.id` *(subdomain API BPJS seperti `ws.rumahsakit.co.id` juga dapat diarahkan ke target yang sama)*
 - **Scheme**: `http`
-- **Websockets Support**: **ON** (wajib untuk `/websocket`)
-- **Catatan HTTPS**: jika NPM melayani HTTPS, hapus/sesuaikan `http-request set-header X-Forwarded-Proto http` pada `config/haproxy.cfg` agar header `https` dari NPM tidak tertimpa.
+- **Forward Hostname / IP**:
+  - Isi **IP LAN server** (misal `192.168.1.10`) atau IP gateway Docker (`172.17.0.1`) jika NPM berjalan di container terpisah pada host yang sama *(jangan isi `127.0.0.1` kecuali NPM memakai `network_mode: host`)*.
+  - Atau isi `haproxy` jika container NPM berada di dalam network Docker `odoo18-ha_odoo_ha_net`.
+- **Forward Port**: `18080` *(atau `80` jika terhubung langsung lewat network `odoo18-ha_odoo_ha_net`)*
+- **Cache Assets**: **OFF** *(mencegah cache bundle JS/QWeb lama sehabis upgrade modul Odoo)*
+- **Block Common Exploits**: **OFF** *(mencegah false-positive `403 Forbidden` pada payload JSON rekam medis atau header `x-token` dari server BPJS)*
+- **Websockets Support**: **ON** *(wajib untuk `/websocket` notifikasi antrean, display kamar, dan live bus Odoo 18)*
+
+**Tab `SSL`:**
+- **SSL Certificate**: Gunakan sertifikat SSL valid (Let's Encrypt atau SSL resmi RS; server BPJS menolak *self-signed SSL*).
+- **Force SSL**: **ON**
+- **HTTP/2 Support**: **ON**
+
+**Tab `Advanced` -> `Custom Nginx Configuration`:**
+*(Tempel langsung tanpa blok `location /` agar konfigurasi WebSocket otomatis bawaan NPM tetap aktif)*
+
+```nginx
+# Izinkan upload dokumen rekam medis / PDF / lampiran penunjang hingga 100 MB
+client_max_body_size 100M;
+
+# Selaraskan timeout dengan HAProxy (300s) agar cetak laporan besar / Excel / PDF tidak putus 504
+proxy_connect_timeout 30s;
+proxy_send_timeout 300s;
+proxy_read_timeout 300s;
+
+# Perbesar buffer header untuk token API BPJS & session cookie Odoo
+proxy_buffer_size 128k;
+proxy_buffers 4 256k;
+proxy_busy_buffers_size 256k;
+
+# Teruskan protokol HTTPS & IP asli pemanggil (penting untuk audit log API BPJS)
+proxy_set_header X-Forwarded-Host $host;
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+```
+
+### 3.2 Penyesuaian `haproxy.cfg` & `odoo-web.conf` untuk Produksi HTTPS / Webservice
+
+1. **Pelestarian Header HTTPS & IP Asli di `config/haproxy.cfg`**:
+   Pada bagian `backend odoo_http_back` di `config/haproxy.cfg`, ubah baris `http-request set-header X-Forwarded-Proto http` menjadi:
+   ```haproxy
+       option forwardfor
+       http-request set-header X-Forwarded-Proto http if !{ req.hdr(X-Forwarded-Proto) -m found }
+   ```
+   Terapkan dengan `./scripts/zero-downtime-deploy.sh reload-haproxy` agar header `https` dari NPM tidak tertimpa menjadi `http` dan IP asli server BPJS tercatat di tabel log API.
+2. **Kunci `dbfilter` untuk Webservice Tanpa Cookie Session**:
+   Server BPJS dan mesin Kiosk menembak endpoint API tanpa cookie session database. Sebelum live produksi, kunci nama database pada `config/odoo-web.conf` dan `config/odoo-cron.conf`:
+   ```ini
+   dbfilter = ^NAMA_DB_PRODUKSI$
+   list_db = False
+   ```
+   Dengan setelan ini, panggilan API eksternal tetap terarah 100% ke database produksi meskipun kelak terdapat database backup/uji di PostgreSQL yang sama.
+3. **Proteksi Dashboard `:17000/stats`**:
+   Jangan mengekspos port `17000` langsung ke internet publik tanpa membatasinya dengan **Access List** ber-password/whitelist IP di NPM atau akses VPN internal RS.
 
 ## 4. Tutorial Upgrade (Zero-Downtime)
 
