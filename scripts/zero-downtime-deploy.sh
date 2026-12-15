@@ -247,7 +247,7 @@ show_status() {
   echo ""
   log "Status backend HAProxy (pxname, svname, scur, status):"
   haproxy_stats_csv | awk -F',' '
-    $1 ~ /^(odoo_http_back|odoo_ws_back|pg_primary)$/ && $2 !~ /^(FRONTEND|BACKEND)$/ {
+    $1 ~ /^(odoo_http_back|odoo_ws_back|db_infra)$/ && $2 !~ /^(FRONTEND|BACKEND)$/ {
       printf "  %-16s %-14s scur=%-4s status=%s\n", $1, $2, $5, $18
     }
   '
