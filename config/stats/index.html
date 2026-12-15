@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monitor Kluster HAProxy | SIMRS Odoo 18 HA</title>
+  <link rel="stylesheet" href="/stats/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
+
+  <header class="topbar">
+    <div class="topbar-brand">
+      <h1>Monitor Kluster HAProxy</h1>
+      <span id="cluster-badge" class="status-pill status-neutral">
+        <span class="shape shape-ring" aria-hidden="true"></span>
+        <span id="cluster-badge-text">MEMUAT</span>
+      </span>
+      <span class="meta-time" id="last-updated" aria-live="polite">Memuat...</span>
+    </div>
+
+    <div class="topbar-actions">
+      <nav class="quick-links" aria-label="Ekspor data dan tampilan asli">
+        <a class="btn btn-ghost" href="/stats;csv;norefresh" download="haproxy-stats.csv">CSV</a>
+        <a class="btn btn-ghost" href="/stats;json" download="haproxy-stats.json">JSON</a>
+        <a class="btn btn-ghost" href="/stats?raw=1">Tabel Asli</a>
+      </nav>
+      <button type="button" id="theme-toggle" class="btn btn-outline" aria-pressed="false">
+        Tema: Gelap
+      </button>
+    </div>
+  </header>
+
+  <main id="main-content" class="container">
+    <div id="error-banner" class="state-banner state-error" role="alert" hidden>
+      <div class="state-text">
+        <strong>Gagal memuat telemetri HAProxy.</strong>
+        <span id="error-detail">Periksa status container haproxy.</span>
+      </div>
+      <button type="button" id="retry-btn" class="btn btn-accent">Coba lagi</button>
+    </div>
+
+    <section class="summary-section" aria-labelledby="summary-heading">
+      <h2 id="summary-heading" class="sr-only">Ringkasan Jalur Kritis</h2>
+      <div class="critical-grid" id="critical-grid">
+        <article class="summary-card summary-card-primary" id="card-http">
+          <div class="card-info">
+            <span class="card-label">Odoo Web HTTP (:8069)</span>
+            <span class="card-detail" id="card-http-detail">Menunggu odoo_http_back</span>
+          </div>
+          <div class="card-right">
+            <span class="card-metric" id="card-http-metric">-</span>
+            <span class="status-pill status-neutral" id="card-http-pill">MEMUAT</span>
+          </div>
+        </article>
+
+        <article class="summary-card" id="card-ws">
+          <div class="card-info">
+            <span class="card-label">Odoo WebSocket (:8072)</span>
+            <span class="card-detail" id="card-ws-detail">Menunggu odoo_ws_back</span>
+          </div>
+          <div class="card-right">
+            <span class="card-metric" id="card-ws-metric">-</span>
+            <span class="status-pill status-neutral" id="card-ws-pill">MEMUAT</span>
+          </div>
+        </article>
+
+        <article class="summary-card" id="card-pg">
+          <div class="card-info">
+            <span class="card-label">PostgreSQL Primary (:5000)</span>
+            <span class="card-detail" id="card-pg-detail">Menunggu pg_primary</span>
+          </div>
+          <div class="card-right">
+            <span class="card-metric" id="card-pg-metric">-</span>
+            <span class="status-pill status-neutral" id="card-pg-pill">MEMUAT</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="telemetry-section" aria-labelledby="telemetry-heading">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <h2 id="telemetry-heading" class="sr-only">Matriks Telemetri Proxy dan Node</h2>
+          <div class="field-inline">
+            <label for="search-input">Cari</label>
+            <input type="search" id="search-input" placeholder="odoo-web, pg-node..." autocomplete="off">
+          </div>
+
+          <div class="filter-chips" role="group" aria-label="Filter status layanan">
+            <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">Semua (<span id="count-all">0</span>)</button>
+            <button type="button" class="chip" data-filter="up" aria-pressed="false">UP (<span id="count-up">0</span>)</button>
+            <button type="button" class="chip" data-filter="warn" aria-pressed="false">DRAIN (<span id="count-warn">0</span>)</button>
+            <button type="button" class="chip" data-filter="down" aria-pressed="false">DOWN (<span id="count-down">0</span>)</button>
+          </div>
+        </div>
+
+        <div class="refresh-controls">
+          <div class="field-inline">
+            <label for="refresh-interval">Refresh</label>
+            <select id="refresh-interval">
+              <option value="2000">2 dtk</option>
+              <option value="5000" selected>5 dtk</option>
+              <option value="10000">10 dtk</option>
+              <option value="30000">30 dtk</option>
+            </select>
+          </div>
+          <button type="button" id="toggle-pause" class="btn btn-outline" aria-pressed="false">Jeda</button>
+          <button type="button" id="refresh-now" class="btn btn-outline">Segarkan</button>
+        </div>
+      </div>
+
+      <div id="loading-state" class="state-box" role="status" aria-live="polite">
+        <p>Memuat telemetri langsung dari endpoint <code>/stats;csv</code> HAProxy...</p>
+      </div>
+
+      <div id="empty-state" class="state-box" hidden>
+        <p id="empty-reason">Tidak ada baris layanan yang cocok dengan filter atau kata kunci pencarian aktif.</p>
+        <button type="button" id="reset-filter-btn" class="btn btn-accent">Reset filter</button>
+      </div>
+
+      <div id="groups-container" class="matrix-panel" hidden></div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <p>Sumber: <code>/stats;csv</code> HAProxy 3.0 · Pada <code>pg_primary</code>, kode HTTP 503 menandakan node standby Patroni (bukan Primary aktif).</p>
+  </footer>
+
+  <script src="/stats/app.js" defer></script>
+</body>
+</html>

@@ -88,6 +88,7 @@ services:
   haproxy:
     image: haproxy:3.0-alpine
     restart: unless-stopped
+    stop_grace_period: 65s
     mem_limit: 128m
     networks:
       - odoo_ha_net
@@ -99,6 +100,7 @@ services:
       - "${STATS_PORT:-17000}:7000"
     volumes:
       - ./config/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./config/stats:/usr/local/etc/haproxy/stats:ro
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 7000 && nc -z 127.0.0.1 5000"]
       interval: 15s
@@ -171,10 +173,10 @@ services:
       - ./volumes/odoo_shared_filestore:/var/lib/odoo
       - ./config/odoo-web.conf:/etc/odoo/odoo.conf:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8069/web/health || exit 1"]
-      interval: 15s
-      timeout: 10s
-      retries: 4
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8069/web/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
       start_period: 60s
 
   odoo-web-2:
@@ -193,10 +195,10 @@ services:
       - ./volumes/odoo_shared_filestore:/var/lib/odoo
       - ./config/odoo-web.conf:/etc/odoo/odoo.conf:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8069/web/health || exit 1"]
-      interval: 15s
-      timeout: 10s
-      retries: 4
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8069/web/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
       start_period: 60s
 
   odoo-cron:

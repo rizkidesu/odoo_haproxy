@@ -172,12 +172,29 @@ sequenceDiagram
 
 ---
 
-## 4. Cara Upgrade
+## 4. Cara Upgrade & Arsitektur Zero-Downtime
 
 > [!IMPORTANT]
 > Selalu lakukan backup database dan filestore sebelum melakukan upgrade jenis apa pun.
 
-### 4.0 Backup Wajib Sebelum Upgrade
+### 4.0 Prinsip Zero-Downtime di Docker Compose (Rujukan Resmi Docker Docs)
+
+Menurut dokumentasi resmi Docker (**Docker Docs**):
+
+1. **Perbedaan Compose Standalone vs Swarm (`deploy.update_config`)**:
+   Atribut `deploy.update_config` (seperti `order: start-first` dan `parallelism: 1`) pada spesifikasi [Compose Deploy](https://docs.docker.com/reference/compose-file/deploy/) hanya dieksekusi oleh orkestrator Docker Swarm (`docker stack deploy`). Menjalankan `docker compose up -d` secara global pada Compose standalone akan menghentikan serta membuat ulang `odoo-web-1` dan `odoo-web-2` secara bersamaan.
+2. **Healthcheck-Gated Per-Service Update (`--no-deps --wait`)**:
+   Pada Docker Compose standalone, rolling update per layanan dilakukan menggunakan `docker compose up -d --no-deps --wait --wait-timeout 120 --force-recreate <service>` sesuai referensi resmi [`docker compose up`](https://docs.docker.com/reference/cli/docker/compose/up/). Flag `--no-deps` mencegah restart berantai pada dependensi (`pgbouncer`/`haproxy`), sedangkan `--wait` menahan eksekusi hingga `healthcheck` container mencapai status `healthy` ([Compose Services — `healthcheck` & `stop_grace_period`](https://docs.docker.com/reference/compose-file/services/)).
+3. **Graceful Connection Draining & Fail-Fast Rollout**:
+   Skrip `./scripts/zero-downtime-deploy.sh` mengintegrasikan Runtime API loopback HAProxy (`stats socket ipv4@127.0.0.1:9999 level admin expose-fd listeners`) dengan tahapan:
+   - **Pre-flight Peer Check**: Memastikan node pendamping (`odoo-web-2` saat meng-update `odoo-web-1`) benar-benar berstatus `UP` di HAProxy.
+   - **Connection Drain (`scur=0`)**: Mengubah target node ke `state drain` pada `odoo_http_back` dan `odoo_ws_back` sehingga HAProxy berhenti mengirim request baru sambil menunggu request HTTP aktif selesai (`scur=0`), didukung `stop_grace_period: 60s` pada Odoo.
+   - **Fail-Fast Recreate**: Menjalankan `docker compose up -d --no-deps --wait`. Jika node pertama gagal mencapai `healthy`, rollout otomatis dihentikan tanpa menyentuh node kedua sehingga layanan tetap berjalan 100%.
+   - **Re-enable & Verify**: Mengembalikan node ke `state ready` dan menunggu HAProxy memverifikasi `/web/health` (`UP`) sebelum beralih ke node berikutnya.
+4. **Seamless Hot-Reload HAProxy (`SIGUSR2`)**:
+   Sesuai referensi resmi [`docker compose kill`](https://docs.docker.com/reference/cli/docker/compose/kill/), perubahan `config/haproxy.cfg` diterapkan tanpa me-restart container melalui `docker compose kill -s USR2 haproxy` (`./scripts/zero-downtime-deploy.sh reload-haproxy`). Proses *master-worker* HAProxy memvalidasi konfigurasi, mewariskan *listener socket file descriptors* ke worker baru tanpa melepas port, dan membiarkan worker lama menyelesaikan koneksi aktif hingga batas `hard-stop-after 60s`. *(Catatan: ubah `config/haproxy.cfg` secara in-place agar inode single-file bind mount tidak berubah).*
+
+### 4.1 Backup Wajib Sebelum Upgrade
 
 ```bash
 # 1. Backup database PostgreSQL dari Patroni Primary (via HAProxy :5000)
@@ -190,58 +207,55 @@ docker compose exec -T pg-node-1 bash -c \
 tar -czf ./backups/filestore_$(date +%Y%m%d_%H%M%S).tar.gz ./volumes/odoo_shared_filestore
 ```
 
-### 4.1 Upgrade Modul / Addons Odoo (Zero-Downtime Rolling Upgrade)
+### 4.2 Upgrade Modul / Addons Odoo (Zero-Downtime Automated)
 
 Gunakan langkah ini saat memperbarui kode di `./addons/`:
 
-1. Perbarui kode addons di folder `./addons/`.
-2. Hentikan sementara `odoo-cron` agar tidak terjadi race condition saat migrasi skema:
-   ```bash
-   docker compose stop odoo-cron
-   ```
-3. Jalankan upgrade modul pada database target melalui container sementara:
+```bash
+# Otomatis: stop odoo-cron -> odoo -u <MODUL> --stop-after-init -> drain & rolling recreate web-1, web-2 -> start odoo-cron
+./scripts/zero-downtime-deploy.sh addons <NAMA_DB> <NAMA_MODUL_ATAU_all>
+```
+
+Jika ingin menjalankan langkah manualnya satu per satu:
+1. Hentikan sementara `odoo-cron`: `docker compose stop odoo-cron`
+2. Jalankan migrasi modul via container sementara:
    ```bash
    docker compose run --rm --no-deps odoo-web-1 \
      odoo -c /etc/odoo/odoo.conf -d <NAMA_DB> -u <NAMA_MODUL_ATAU_all> --stop-after-init
    ```
-4. Lakukan **rolling restart** pada node web satu per satu (memastikan selalu ada 1 node aktif melayani traffic):
+3. Jalankan rolling recreate dengan graceful drain:
    ```bash
-   docker compose restart odoo-web-1
-   # Tunggu hingga odoo-web-1 berstatus healthy & UP di http://localhost:17000/stats
-   docker compose restart odoo-web-2
-   # Tunggu hingga odoo-web-2 berstatus healthy & UP di http://localhost:17000/stats
-   ```
-5. Nyalakan kembali `odoo-cron`:
-   ```bash
-   docker compose start odoo-cron
+   ./scripts/zero-downtime-deploy.sh rolling
    ```
 
-### 4.2 Upgrade Dependensi Python (`requirements.txt`) atau `Dockerfile` (Rebuild Image)
+### 4.3 Upgrade Dependensi Python (`requirements.txt`), `Dockerfile`, atau `odoo-web.conf`
 
-1. Ubah `requirements.txt` atau `Dockerfile`.
-2. Build ulang image dengan tag yang sama:
+1. Ubah `requirements.txt`, `Dockerfile`, atau `config/odoo-web.conf`.
+2. Jalankan otomasi build + rolling recreate (atau tanpa `--build` jika hanya mengubah `odoo-web.conf`):
    ```bash
-   docker build --network=host -t odoo18-ha:18.0 .
-   ```
-3. Terapkan image baru secara **rolling recreate**:
-   ```bash
-   docker compose up -d --no-deps odoo-web-1
-   # Tunggu hingga odoo-web-1 healthy dan UP di HAProxy Stats
-   docker compose up -d --no-deps odoo-web-2
-   # Tunggu hingga odoo-web-2 healthy dan UP di HAProxy Stats
-   docker compose up -d --no-deps odoo-cron
+   # Jika mengubah Dockerfile / requirements.txt:
+   ./scripts/zero-downtime-deploy.sh rolling --build
+
+   # Jika hanya mengubah config/odoo-web.conf atau config/odoo-cron.conf:
+   ./scripts/zero-downtime-deploy.sh rolling
    ```
 
-### 4.3 Upgrade Image Infrastruktur (`haproxy`, `pgbouncer`, `redis`, `Patroni PG 17`)
+### 4.4 Perubahan Konfigurasi `haproxy.cfg` & Upgrade Image Infrastruktur
 
-- **HAProxy / PgBouncer / Redis**:
+- **Hot-Reload `config/haproxy.cfg` (Zero-Downtime)**:
+  ```bash
+  ./scripts/zero-downtime-deploy.sh reload-haproxy
+  ```
+  *(Jika editor Anda mengganti inode file saat menyimpan sehingga hash di container berbeda, skrip akan memberi tahu perintah `docker compose up -d --no-deps --force-recreate haproxy` satu kali untuk menyinkronkan inode).*
+
+- **Upgrade Image HAProxy / PgBouncer / Redis**:
   1. Ubah tag image di `docker-compose.yml`.
   2. Tarik image baru dan recreate service terkait:
      ```bash
      docker compose pull <nama_service>
-     docker compose up -d --no-deps <nama_service>
+     docker compose up -d --no-deps --wait <nama_service>
      ```
-  *(Catatan: recreate `haproxy` atau `pgbouncer` menimbulkan jeda koneksi singkat selama beberapa detik.)*
+  *(Catatan: recreate container `haproxy` atau `pgbouncer` tunggal menimbulkan jeda koneksi singkat selama beberapa detik).*
 
 - **Patroni PG 17 (`pg-node-1` & `pg-node-2`) — Rolling Switchover**:
   1. Cek node mana yang menjadi **Leader** dan **Replica**:
@@ -249,14 +263,14 @@ Gunakan langkah ini saat memperbarui kode di `./addons/`:
      docker compose exec pg-node-1 su - postgres -c "patronictl list"
      ```
   2. Ubah tag image Spilo pada `docker-compose.yml`, lalu `docker compose pull pg-node-1 pg-node-2`.
-  3. Upgrade node **Replica** terlebih dahulu (`docker compose up -d --no-deps <replica_service>`), lalu tunggu hingga `patronictl list` menunjukkan `State: streaming` dengan `Lag in MB: 0`.
+  3. Upgrade node **Replica** terlebih dahulu (`docker compose up -d --no-deps --wait <replica_service>`), lalu tunggu hingga `patronictl list` menunjukkan `State: streaming` dengan `Lag in MB: 0`.
   4. Lakukan **switchover terkontrol** ke node yang baru di-upgrade:
      ```bash
      docker compose exec pg-node-1 su - postgres -c "patronictl switchover"
      ```
-  5. Upgrade node mantan Leader (`docker compose up -d --no-deps <old_leader_service>`), lalu verifikasi kedua node kembali sehat di `patronictl list`.
+  5. Upgrade node mantan Leader (`docker compose up -d --no-deps --wait <old_leader_service>`), lalu verifikasi kedua node kembali sehat di `patronictl list`.
 
-### 4.4 Prosedur Rollback Singkat
+### 4.5 Prosedur Rollback Singkat
 
 Jika terjadi kegagalan setelah upgrade:
 1. Kembalikan kode `./addons/` (atau tag image sebelumnya di `docker-compose.yml`) dan jalankan rolling recreate.
