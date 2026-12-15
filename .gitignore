@@ -1,0 +1,27 @@
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+
+# Local Docker persistent volumes & backups
+volumes/
+backups/
+*.dump
+*.sql
+*.sql.gz
+
+# Python / Odoo caches & logs
+__pycache__/
+*.py[cod]
+*$py.class
+*.log
+*.pid
+
+# OS & editor temp files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
