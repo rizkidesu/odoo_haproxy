@@ -6,11 +6,13 @@ Arsitektur ringan dan kencang untuk **1 Server Produksi Rumah Sakit (SIMRS Odoo 
 
 ## 1. Ringkasan Layanan & Port (6 Container)
 
-- **Odoo Web (via HAProxy)**: `http://localhost:18080`
-- **HAProxy NOC Stats Dashboard (Dark/Light, 1 Layar)**: `http://localhost:17000/stats` (tabel klasik: `http://localhost:17000/stats?raw=1`)
+- **Port Stabil / User (`HTTP_PORT`)**: `http://localhost:18080` — Dilindungi healthcheck `/web/health` (`inter 2s`), retry otomatis (`502/503/504/timeout`), serta `observe layer7 error-limit 3 on-error mark-down` agar node yang error otomatis dikeluarkan dan user tetap stabil.
+- **Port Dev / Developer (`DEV_PORT`)**: `http://localhost:18081` — Mengarah ke `odoo-web-2` (dengan `odoo-web-1` sebagai `backup`) agar developer dapat menginspeksi/debug error secara terpisah tanpa mengganggu user di `:18080`.
+- **HAProxy NOC Monitor (`STATS_PORT`)**: `http://localhost:17000/stats` — Dashboard monitoring 1 layar penuh (`100dvh`, tanpa scroll) dengan pewarnaan baris penuh (hijau `UP`, kuning `DRAIN/ERR`, merah `DOWN`), gauge radial, grafik live throughput/sesi, serta **Halaman Login Custom** berbasis `userlist` HAProxy (`STATS_USER` & `STATS_PASSWORD` di `.env`).
 - **Penyimpanan Persisten**: tersimpan lokal di `./volumes/pg_data` (PostgreSQL 17) dan `./volumes/odoo_shared_filestore` (attachment & session Odoo).
 - **Alur Koneksi**:
-  - Web & WebSocket: `Client -> HAProxy (:18080) -> odoo-web-1 & odoo-web-2 -> PgBouncer (:5432) -> PostgreSQL 17 (:5432)`
+  - Web & WebSocket (User): `Client -> HAProxy (:18080) -> odoo-web-1 & odoo-web-2 (Sehat) -> PgBouncer (:5432) -> PostgreSQL 17 (:5432)`
+  - Web & WebSocket (Dev): `Developer -> HAProxy (:18081) -> odoo-web-2 (primary) / odoo-web-1 (backup) -> PgBouncer (:5432) -> PostgreSQL 17 (:5432)`
   - Background Job / Bridging SatuSehat & BPJS: `odoo-cron -> PostgreSQL 17 (:5432)` (jalur langsung tanpa mengganggu pool klik web).
 
 ## 2. Cara Menjalankan dari Awal (Quick Start)
@@ -19,7 +21,7 @@ Arsitektur ringan dan kencang untuk **1 Server Produksi Rumah Sakit (SIMRS Odoo 
    ```bash
    cp .env.example .env
    chmod 600 .env
-   # Edit .env: ubah POSTGRES_PASSWORD dengan password acak alfanumerik yang kuat
+   # Edit .env: ubah POSTGRES_PASSWORD dan STATS_USER / STATS_PASSWORD untuk login dashboard NOC (:17000)
    ```
    Ganti juga `admin_passwd = CHANGE_ME_ODOO_MASTER_PASS` pada `config/odoo-web.conf` dan `config/odoo-cron.conf`.
 
@@ -40,6 +42,7 @@ Arsitektur ringan dan kencang untuk **1 Server Produksi Rumah Sakit (SIMRS Odoo 
    docker compose up -d
    ./scripts/zero-downtime-deploy.sh status
    curl -sf http://localhost:18080/web/health
+   curl -sf http://localhost:18081/web/health
    # Output: {"status": "pass"}
    ```
 
@@ -105,8 +108,8 @@ proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
    list_db = False
    ```
    Dengan setelan ini, panggilan API eksternal tetap terarah 100% ke database produksi meskipun kelak terdapat database backup/uji di PostgreSQL yang sama.
-3. **Proteksi Dashboard `:17000/stats`**:
-   Jangan mengekspos port `17000` langsung ke internet publik tanpa membatasinya dengan **Access List** ber-password/whitelist IP di NPM atau akses VPN internal RS.
+3. **Proteksi Dashboard `:17000/stats` & Port Dev `:18081`**:
+   Port `:17000/stats` sudah dilindungi halaman login custom HAProxy (`STATS_USER` & `STATS_PASSWORD` di `.env`, endpoint data mengembalikan `401` tanpa login). Untuk keamanan produksi, tetap batasi akses port `17000` dan `18081` hanya melalui VPN/jaringan internal RS atau firewall (jangan dibuka ke internet publik).
 
 ## 4. Tutorial Upgrade (Zero-Downtime)
 
@@ -210,7 +213,9 @@ docker compose up -d --no-deps --force-recreate odoo-cron
 # Cek status ke-6 container dan sesi aktif di HAProxy
 ./scripts/zero-downtime-deploy.sh status
 
-# Uji matikan 1 worker web: akses http://localhost:18080 tetap hidup 100% lewat odoo-web-2
-docker compose stop odoo-web-1
-docker compose start odoo-web-1
+# Uji matikan 1 worker web: port User (:18080) tetap hidup 100% lewat odoo-web-1, dan port Dev (:18081) fallback ke backup
+docker compose stop odoo-web-2
+curl -sf http://localhost:18080/web/health
+curl -sf http://localhost:18081/web/health
+docker compose start odoo-web-2
 ```
