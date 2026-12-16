@@ -3,129 +3,260 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Monitor Kluster HAProxy | SIMRS Odoo 18 HA</title>
+  <title>HAProxy NOC · Odoo 18 HA</title>
   <link rel="stylesheet" href="/stats/app.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
 
-  <header class="topbar">
-    <div class="topbar-brand">
-      <h1>Monitor Kluster HAProxy</h1>
-      <span id="cluster-badge" class="status-pill status-neutral">
-        <span class="shape shape-ring" aria-hidden="true"></span>
-        <span id="cluster-badge-text">MEMUAT</span>
-      </span>
-      <span class="meta-time" id="last-updated" aria-live="polite">Memuat...</span>
-    </div>
+  <section id="login-view" class="login-screen" aria-label="Masuk ke HAProxy Monitor">
+    <div class="login-shell">
+      <aside class="login-art" aria-hidden="true">
+        <svg class="art-bg" viewBox="0 0 460 500" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#071B34"/>
+              <stop offset="55%" stop-color="#0C356A"/>
+              <stop offset="100%" stop-color="#135D8A"/>
+            </linearGradient>
+            <linearGradient id="beamG" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.45"/>
+              <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <rect width="460" height="500" fill="url(#skyG)"/>
+          <circle cx="330" cy="105" r="28" fill="#F8FAFC" opacity="0.95"/>
+          <circle cx="330" cy="105" r="44" fill="#38BDF8" opacity="0.14"/>
+          <circle cx="72" cy="70" r="1.5" fill="#E2E8F0" opacity="0.7"/>
+          <circle cx="145" cy="48" r="1.2" fill="#E2E8F0" opacity="0.5"/>
+          <circle cx="210" cy="90" r="1.5" fill="#E2E8F0" opacity="0.6"/>
+          <circle cx="268" cy="56" r="1" fill="#E2E8F0" opacity="0.5"/>
+          <circle cx="395" cy="72" r="1.6" fill="#E2E8F0" opacity="0.65"/>
+          <circle cx="105" cy="135" r="1.2" fill="#E2E8F0" opacity="0.45"/>
 
-    <div class="topbar-actions">
-      <nav class="quick-links" aria-label="Ekspor data dan tampilan asli">
-        <a class="btn btn-ghost" href="/stats;csv;norefresh" download="haproxy-stats.csv">CSV</a>
-        <a class="btn btn-ghost" href="/stats;json" download="haproxy-stats.json">JSON</a>
-        <a class="btn btn-ghost" href="/stats?raw=1">Tabel Asli</a>
-      </nav>
-      <button type="button" id="theme-toggle" class="btn btn-outline" aria-pressed="false">
-        Tema: Gelap
-      </button>
-    </div>
-  </header>
+          <polygon points="154,196 290,340 95,340" fill="url(#beamG)"/>
+          <rect x="132" y="168" width="44" height="32" rx="3" fill="#1E3A5F"/>
+          <polygon points="124,168 154,145 184,168" fill="#38BDF8"/>
+          <rect x="139" y="177" width="8" height="12" rx="1" fill="#E0F2FE"/>
+          <rect x="151" y="177" width="8" height="12" rx="1" fill="#E0F2FE"/>
+          <rect x="163" y="177" width="8" height="12" rx="1" fill="#E0F2FE"/>
+          <path d="M138 200 L128 330 M170 200 L180 330 M133 255 H175 M130 295 H177" stroke="#0B2447" stroke-width="4" stroke-linecap="round"/>
 
-  <main id="main-content" class="container">
-    <div id="error-banner" class="state-banner state-error" role="alert" hidden>
-      <div class="state-text">
-        <strong>Gagal memuat telemetri HAProxy.</strong>
-        <span id="error-detail">Periksa status container haproxy.</span>
+          <rect x="64" y="218" width="32" height="22" rx="2" fill="#153257"/>
+          <polygon points="58,218 80,202 102,218" fill="#0EA5E9"/>
+          <rect x="70" y="224" width="6" height="8" rx="1" fill="#BAE6FD"/>
+          <rect x="84" y="224" width="6" height="8" rx="1" fill="#BAE6FD"/>
+          <path d="M68 240 L61 330 M92 240 L99 330 M64 282 H96" stroke="#081C38" stroke-width="3" stroke-linecap="round"/>
+
+          <polygon points="0,350 95,285 215,365 340,275 460,345 460,500 0,500" fill="#092344"/>
+          <polygon points="0,395 140,330 265,405 385,335 460,380 460,500 0,500" fill="#061933"/>
+        </svg>
+
+        <div class="art-copy">
+          <span class="art-kicker mono">RSI SITI HAJAR MATARAM</span>
+          <h2>Odoo 18 HA<br>Cluster Monitor</h2>
+        </div>
+      </aside>
+
+      <div class="login-form-pane">
+        <div class="login-card">
+          <div class="login-head">
+            <h1>MASUK NOC</h1>
+            <div class="head-bar" aria-hidden="true"></div>
+            <p>Silakan masuk dengan akun operator untuk mengakses panel telemetri.</p>
+          </div>
+
+          <form id="login-form" class="login-form" autocomplete="on">
+            <div class="input-box">
+              <span class="in-ico" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              </span>
+              <input type="text" id="login-user" name="username" placeholder="Username" required autocomplete="username" autofocus>
+            </div>
+
+            <div class="input-box">
+              <span class="in-ico" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </span>
+              <input type="password" id="login-pass" name="password" placeholder="Kata Sandi" required autocomplete="current-password">
+              <button type="button" id="toggle-pass" class="pass-eye" aria-label="Tampilkan kata sandi" aria-pressed="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+
+            <div id="login-error" class="login-error" role="alert" hidden>Username atau kata sandi salah.</div>
+
+            <button type="submit" id="login-submit" class="login-btn">
+              <span>MASUK</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+            </button>
+          </form>
+
+          <div class="login-foot">
+            <span class="mono">HAProxy 3.0 · :17000</span>
+            <button type="button" id="login-theme-btn" class="link-btn">Tema</button>
+          </div>
+        </div>
       </div>
-      <button type="button" id="retry-btn" class="btn btn-accent">Coba lagi</button>
     </div>
+  </section>
 
-    <section class="summary-section" aria-labelledby="summary-heading">
-      <h2 id="summary-heading" class="sr-only">Ringkasan Jalur Kritis</h2>
-      <div class="critical-grid" id="critical-grid">
-        <article class="summary-card summary-card-primary" id="card-http">
-          <div class="card-info">
-            <span class="card-label">Odoo Web HTTP (:8069)</span>
-            <span class="card-detail" id="card-http-detail">Menunggu odoo_http_back</span>
-          </div>
-          <div class="card-right">
-            <span class="card-metric" id="card-http-metric">-</span>
-            <span class="status-pill status-neutral" id="card-http-pill">MEMUAT</span>
-          </div>
-        </article>
-
-        <article class="summary-card" id="card-ws">
-          <div class="card-info">
-            <span class="card-label">Odoo WebSocket (:8072)</span>
-            <span class="card-detail" id="card-ws-detail">Menunggu odoo_ws_back</span>
-          </div>
-          <div class="card-right">
-            <span class="card-metric" id="card-ws-metric">-</span>
-            <span class="status-pill status-neutral" id="card-ws-pill">MEMUAT</span>
-          </div>
-        </article>
-
-        <article class="summary-card" id="card-pg">
-          <div class="card-info">
-            <span class="card-label">Database &amp; Pooler (:5432)</span>
-            <span class="card-detail" id="card-pg-detail">Menunggu db_infra</span>
-          </div>
-          <div class="card-right">
-            <span class="card-metric" id="card-pg-metric">-</span>
-            <span class="status-pill status-neutral" id="card-pg-pill">MEMUAT</span>
-          </div>
-        </article>
+  <div id="app-shell" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <h1>HAProxy NOC</h1>
+          <span class="brand-sub">Odoo 18 · 1-Server HA</span>
+        </div>
+        <div id="cluster-badge" class="status-tag status-neutral">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="cluster-badge-text">MEMUAT</span>
+        </div>
+        <span class="meta-time mono" id="last-updated" aria-live="polite">Memuat...</span>
       </div>
-    </section>
 
-    <section class="telemetry-section" aria-labelledby="telemetry-heading">
-      <div class="toolbar">
-        <div class="toolbar-left">
-          <h2 id="telemetry-heading" class="sr-only">Matriks Telemetri Proxy dan Node</h2>
-          <div class="field-inline">
-            <label for="search-input">Cari</label>
-            <input type="search" id="search-input" placeholder="odoo-web, pg-node..." autocomplete="off">
+      <div class="topbar-right">
+        <div class="control-group" aria-label="Kontrol refresh">
+          <label class="sr-only" for="refresh-interval">Interval refresh</label>
+          <select id="refresh-interval" class="ctrl-select" title="Interval refresh otomatis">
+            <option value="2000" selected>2 dtk</option>
+            <option value="5000">5 dtk</option>
+            <option value="10000">10 dtk</option>
+            <option value="30000">30 dtk</option>
+          </select>
+          <button type="button" id="toggle-pause" class="ctrl-btn" aria-pressed="false" title="Spasi: Jeda/Lanjut">Jeda</button>
+          <button type="button" id="refresh-now" class="ctrl-btn" title="R: Segarkan sekarang">Segarkan</button>
+        </div>
+
+        <div class="control-group" aria-label="Ekspor data">
+          <button type="button" id="dl-csv" class="ctrl-btn">CSV</button>
+          <button type="button" id="dl-json" class="ctrl-btn">JSON</button>
+        </div>
+
+        <button type="button" id="theme-toggle" class="ctrl-btn" aria-pressed="false">Terang</button>
+        <button type="button" id="logout-btn" class="ctrl-btn ctrl-danger">Keluar</button>
+      </div>
+    </header>
+
+    <main id="main-content" class="cockpit">
+      <div id="error-banner" class="error-bar" role="alert" hidden>
+        <div class="error-msg">
+          <strong>Gagal memuat telemetri HAProxy.</strong>
+          <span id="error-detail">Periksa status container haproxy.</span>
+        </div>
+        <button type="button" id="retry-btn" class="ctrl-btn ctrl-accent">Coba lagi</button>
+      </div>
+
+      <section class="telemetry-top" aria-label="Ringkasan gauge dan grafik real-time">
+        <div class="gauges-grid">
+          <article class="gauge-card" id="card-http">
+            <div class="gauge-svg-wrap" id="gauge-http"></div>
+            <div class="gauge-meta">
+              <div class="gauge-head">
+                <span class="gauge-title">Web HTTP <code class="mono">:8069</code></span>
+                <span class="status-tag status-neutral" id="card-http-pill">-</span>
+              </div>
+              <div class="gauge-val mono" id="card-http-metric">-</div>
+              <div class="gauge-sub" id="card-http-detail">Menunggu data</div>
+            </div>
+          </article>
+
+          <article class="gauge-card" id="card-ws">
+            <div class="gauge-svg-wrap" id="gauge-ws"></div>
+            <div class="gauge-meta">
+              <div class="gauge-head">
+                <span class="gauge-title">WebSocket <code class="mono">:8072</code></span>
+                <span class="status-tag status-neutral" id="card-ws-pill">-</span>
+              </div>
+              <div class="gauge-val mono" id="card-ws-metric">-</div>
+              <div class="gauge-sub" id="card-ws-detail">Menunggu data</div>
+            </div>
+          </article>
+
+          <article class="gauge-card" id="card-pg">
+            <div class="gauge-svg-wrap" id="gauge-pg"></div>
+            <div class="gauge-meta">
+              <div class="gauge-head">
+                <span class="gauge-title">DB &amp; Pooler <code class="mono">:5432</code></span>
+                <span class="status-tag status-neutral" id="card-pg-pill">-</span>
+              </div>
+              <div class="gauge-val mono" id="card-pg-metric">-</div>
+              <div class="gauge-sub" id="card-pg-detail">Menunggu data</div>
+            </div>
+          </article>
+
+          <article class="gauge-card" id="card-net">
+            <div class="gauge-svg-wrap" id="gauge-net"></div>
+            <div class="gauge-meta">
+              <div class="gauge-head">
+                <span class="gauge-title">Traffic &amp; Error</span>
+                <span class="status-tag status-neutral" id="card-net-pill">-</span>
+              </div>
+              <div class="gauge-val mono" id="card-net-metric">-</div>
+              <div class="gauge-sub mono" id="card-net-detail">In / Out</div>
+            </div>
+          </article>
+        </div>
+
+        <div class="chart-card" aria-label="Grafik throughput dan sesi aktif real-time">
+          <div class="chart-head">
+            <span class="chart-title">Throughput &amp; Sesi Aktif (Live)</span>
+            <div class="chart-legend mono">
+              <span class="leg-item"><i class="leg-dot leg-in"></i>In <b id="rate-in">0 B/s</b></span>
+              <span class="leg-item"><i class="leg-dot leg-out"></i>Out <b id="rate-out">0 B/s</b></span>
+              <span class="leg-item"><i class="leg-dot leg-sess"></i>Sesi <b id="rate-sess">0</b></span>
+            </div>
           </div>
+          <div class="chart-canvas" id="live-chart"></div>
+        </div>
+      </section>
 
-          <div class="filter-chips" role="group" aria-label="Filter status layanan">
-            <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">Semua (<span id="count-all">0</span>)</button>
-            <button type="button" class="chip" data-filter="up" aria-pressed="false">UP (<span id="count-up">0</span>)</button>
-            <button type="button" class="chip" data-filter="warn" aria-pressed="false">DRAIN (<span id="count-warn">0</span>)</button>
-            <button type="button" class="chip" data-filter="down" aria-pressed="false">DOWN (<span id="count-down">0</span>)</button>
+      <section class="matrix-shell" aria-label="Matriks status node dan proxy">
+        <div class="matrix-toolbar">
+          <div class="toolbar-left">
+            <div class="search-wrap">
+              <label class="sr-only" for="search-input">Cari node atau proxy</label>
+              <input type="search" id="search-input" class="search-input" placeholder="Cari node / proxy (/)..." autocomplete="off">
+            </div>
+            <div class="seg-group" role="group" aria-label="Filter status">
+              <button type="button" class="seg-btn is-active" data-filter="all" aria-pressed="true">Semua <span class="mono" id="count-all">0</span></button>
+              <button type="button" class="seg-btn" data-filter="up" aria-pressed="false">UP <span class="mono" id="count-up">0</span></button>
+              <button type="button" class="seg-btn" data-filter="warn" aria-pressed="false">DRAIN <span class="mono" id="count-warn">0</span></button>
+              <button type="button" class="seg-btn" data-filter="down" aria-pressed="false">DOWN <span class="mono" id="count-down">0</span></button>
+            </div>
+          </div>
+          <div class="toolbar-right">
+            <div class="row-legend mono">
+              <span class="rl-item rl-up"><i></i>UP / Hidup</span>
+              <span class="rl-item rl-warn"><i></i>DRAIN / Peringatan</span>
+              <span class="rl-item rl-down"><i></i>DOWN / Error</span>
+            </div>
+            <label class="toggle-summary">
+              <input type="checkbox" id="show-summary" checked>
+              <span>Baris FRONTEND/BACKEND</span>
+            </label>
           </div>
         </div>
 
-        <div class="refresh-controls">
-          <div class="field-inline">
-            <label for="refresh-interval">Refresh</label>
-            <select id="refresh-interval">
-              <option value="2000">2 dtk</option>
-              <option value="5000" selected>5 dtk</option>
-              <option value="10000">10 dtk</option>
-              <option value="30000">30 dtk</option>
-            </select>
-          </div>
-          <button type="button" id="toggle-pause" class="btn btn-outline" aria-pressed="false">Jeda</button>
-          <button type="button" id="refresh-now" class="btn btn-outline">Segarkan</button>
+        <div id="loading-state" class="state-view" role="status" aria-live="polite">
+          <p>Memuat telemetri dari <code>/stats;csv</code>...</p>
         </div>
-      </div>
 
-      <div id="loading-state" class="state-box" role="status" aria-live="polite">
-        <p>Memuat telemetri langsung dari endpoint <code>/stats;csv</code> HAProxy...</p>
-      </div>
+        <div id="empty-state" class="state-view" hidden>
+          <p id="empty-reason">Tidak ada baris yang cocok dengan filter aktif.</p>
+          <button type="button" id="reset-filter-btn" class="ctrl-btn ctrl-accent">Reset filter</button>
+        </div>
 
-      <div id="empty-state" class="state-box" hidden>
-        <p id="empty-reason">Tidak ada baris layanan yang cocok dengan filter atau kata kunci pencarian aktif.</p>
-        <button type="button" id="reset-filter-btn" class="btn btn-accent">Reset filter</button>
-      </div>
+        <div id="groups-container" class="matrix-body" hidden></div>
+      </section>
+    </main>
 
-      <div id="groups-container" class="matrix-panel" hidden></div>
-    </section>
-  </main>
-
-  <footer class="statusbar">
-    <p>Sumber: <code>/stats;csv</code> HAProxy 3.0 · Paket 6 Container Produksi 1-Server (HAProxy, 2x Odoo Web, Odoo Cron, PgBouncer, PostgreSQL 17).</p>
-  </footer>
+    <footer class="statusbar">
+      <span>HAProxy 3.0 · 6-Container 1-Server HA · Sumber: <code>/stats;csv</code></span>
+      <span class="shortcuts mono"><code>/</code> Cari · <code>Spasi</code> Jeda · <code>R</code> Segarkan</span>
+    </footer>
+  </div>
 
   <script src="/stats/app.js" defer></script>
 </body>

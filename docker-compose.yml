@@ -88,7 +88,11 @@ services:
         condition: service_healthy
     ports:
       - "${HTTP_PORT:-18080}:80"
+      - "${DEV_PORT:-18081}:81"
       - "${STATS_PORT:-17000}:7000"
+    environment:
+      STATS_USER: ${STATS_USER:-admin}
+      STATS_PASSWORD: ${STATS_PASSWORD:-CHANGE_ME_STATS_PASS}
     volumes:
       - ./config/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
       - ./config/stats:/usr/local/etc/haproxy/stats:ro
